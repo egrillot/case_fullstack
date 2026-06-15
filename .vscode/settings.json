@@ -1,0 +1,33 @@
+{
+  // ---------------------------------------------------------------------------
+  // Python (backend) — point Pylance at the uv-managed virtualenv so imports
+  // like `fastapi`, `sqlalchemy`, `app.*` resolve correctly.
+  // ---------------------------------------------------------------------------
+  "python.defaultInterpreterPath": "${workspaceFolder}/backend/.venv/bin/python",
+  "python.analysis.extraPaths": ["${workspaceFolder}/backend"],
+  "python.analysis.autoSearchPaths": true,
+  "python.analysis.typeCheckingMode": "basic",
+  "python.terminal.activateEnvironment": true,
+
+  // ---------------------------------------------------------------------------
+  // CSS / Tailwind — stop the built-in CSS linter from flagging @tailwind,
+  // @apply, @layer as "Unknown at rule". Tailwind extension handles these.
+  // ---------------------------------------------------------------------------
+  "css.lint.unknownAtRules": "ignore",
+  "scss.lint.unknownAtRules": "ignore",
+  "less.lint.unknownAtRules": "ignore",
+  "tailwindCSS.includeLanguages": {
+    "typescriptreact": "javascript"
+  },
+  "tailwindCSS.experimental.configFile": "frontend/tailwind.config.js",
+  "editor.quickSuggestions": {
+    "strings": "on"
+  },
+
+  // ---------------------------------------------------------------------------
+  // Per-language files association
+  // ---------------------------------------------------------------------------
+  "files.associations": {
+    "*.css": "tailwindcss"
+  }
+}

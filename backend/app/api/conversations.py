@@ -1,0 +1,54 @@
+"""Routes for conversations and their messages (sidebar history)."""
+
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.db.session import get_db
+from app.models.conversation import Conversation
+from app.schemas.conversation import ConversationDetail, ConversationRead
+
+router = APIRouter(prefix="/conversations", tags=["conversations"])
+
+
+@router.get("", response_model=list[ConversationRead])
+async def list_conversations(db: AsyncSession = Depends(get_db)):
+    """List conversations for the sidebar history (most recent first)."""
+    result = await db.execute(
+        select(Conversation).order_by(Conversation.updated_at.desc())
+    )
+    return result.scalars().all()
+
+
+@router.post("", response_model=ConversationRead, status_code=201)
+async def create_conversation(db: AsyncSession = Depends(get_db)):
+    conversation = Conversation()
+    db.add(conversation)
+    await db.commit()
+    await db.refresh(conversation)
+    return conversation
+
+
+@router.get("/{conversation_id}", response_model=ConversationDetail)
+async def get_conversation(conversation_id: UUID, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(
+        select(Conversation)
+        .where(Conversation.id == conversation_id)
+        .options(selectinload(Conversation.messages))
+    )
+    conversation = result.scalar_one_or_none()
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    return conversation
+
+
+@router.delete("/{conversation_id}", status_code=204)
+async def delete_conversation(conversation_id: UUID, db: AsyncSession = Depends(get_db)):
+    conversation = await db.get(Conversation, conversation_id)
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    await db.delete(conversation)
+    await db.commit()

@@ -1,0 +1,46 @@
+[project]
+name = "case-fullstack-backend"
+version = "0.1.0"
+description = "Backend API for the data analysis agent web app"
+requires-python = ">=3.12"
+dependencies = [
+    # Web framework
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "python-multipart>=0.0.12", # file uploads (CSV)
+    # Database (Postgres + async ORM + migrations)
+    "sqlalchemy[asyncio]>=2.0.36",
+    "asyncpg>=0.30.0",
+    "alembic>=1.14.0",
+    # Object storage (S3 / MinIO)
+    "boto3>=1.35.0",
+    # Config
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.6.0",
+    "python-dotenv>=1.0.0",
+    # Agent stack (reused later — folder agent/ untouched for now)
+    "pydantic-ai-slim[openai,anthropic]>=0.0.36",
+    "duckdb>=0.9.0",
+    "plotly>=5.0.0",
+    "pandas>=2.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.8.0",
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "httpx>=0.28.0", # async test client for FastAPI
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.uv]
+package = false
