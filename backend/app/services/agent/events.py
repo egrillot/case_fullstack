@@ -35,6 +35,7 @@ class Event(TypedDict, total=False):
     # artifact
     kind: str          # "figure" | "table"
     title: str
+    figure_json: str   # Plotly JSON, inlined for figures (live rendering)
     artifact_id: str   # MessageArtifact id (set once persisted)
     csv_file_id: str   # for generated tables
     # title
@@ -59,9 +60,24 @@ def tool_result(tool: str, summary: str) -> Event:
     return {"type": "tool_result", "tool": tool, "summary": summary}
 
 
+def title(value: str) -> Event:
+    return {"type": "title", "value": value}
+
+
 def done() -> Event:
     return {"type": "done"}
 
 
 def error(message: str) -> Event:
     return {"type": "error", "message": message}
+
+
+def to_sse(event: Event) -> str:
+    """Serialize an event as a Server-Sent Events frame.
+
+    The event type goes in the `event:` field and the full payload (JSON) in
+    `data:`, so the frontend can dispatch on either.
+    """
+    import json
+
+    return f"event: {event['type']}\ndata: {json.dumps(event)}\n\n"

@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     s3_secret_key: str = "minioadmin"
     s3_bucket: str = "csv-uploads"
 
+    # --- Agent / chat ---
+    # How many of the most recent messages are sent to the agent as context.
+    chat_history_window: int = 10
+
 
 @lru_cache
 def get_settings() -> Settings:

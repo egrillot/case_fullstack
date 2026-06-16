@@ -9,9 +9,12 @@ from pydantic import BaseModel, ConfigDict
 class ArtifactRead(BaseModel):
     """An item an agent run produced, attached to an assistant message.
 
-    `content` is present for light kinds (sql, thinking, query_result); for
-    heavy kinds (figure, table) the payload lives on S3 and is fetched via the
-    artifact content endpoint using `id`.
+    Payload delivery by kind:
+    - sql / thinking / query_result: inline in `content`.
+    - figure: the Plotly JSON is inlined in `figure_json` (loading a
+      conversation needs no per-figure request).
+    - table: NOT inlined (can be large); the frontend previews from `meta` and
+      downloads via `GET /artifacts/{id}/content`.
     """
 
     model_config = ConfigDict(from_attributes=True)
@@ -20,6 +23,7 @@ class ArtifactRead(BaseModel):
     kind: str  # thinking | sql | query_result | figure | table
     position: int
     content: str | None = None
+    figure_json: str | None = None
     csv_file_id: UUID | None = None
     meta: dict | None = None
 

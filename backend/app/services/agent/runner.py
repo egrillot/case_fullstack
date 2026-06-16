@@ -113,9 +113,12 @@ async def stream_run(
         events: list[Event] = []
         new: list[Artifact] = deps.artifacts[emitted_artifacts:]
         for art in new:
-            events.append(
-                {"type": "artifact", "kind": art.kind, "title": art.title}
-            )
+            event: Event = {"type": "artifact", "kind": art.kind, "title": art.title}
+            # Figures carry their Plotly JSON inline so the front renders them
+            # immediately; tables are downloaded on demand (payload omitted).
+            if art.kind == "figure":
+                event["figure_json"] = art.payload
+            events.append(event)
         emitted_artifacts += len(new)
         return events
 
