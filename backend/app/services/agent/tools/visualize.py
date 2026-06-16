@@ -1,13 +1,12 @@
-import os
-import re
 from typing import Literal
 
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
+import plotly.io as pio
 from pydantic_ai import RunContext
 
-from agent.context import AgentContext
+from app.services.agent.context import AgentContext, Artifact
 
 
 async def visualize(
@@ -43,20 +42,19 @@ async def visualize(
         }
         exec(code, namespace)
 
-        safe_title = re.sub(r"[^\w\s-]", "", title).strip().replace(" ", "_").lower()
-        os.makedirs("output", exist_ok=True)
-
         if result_type == "figure":
             fig = namespace.get("fig")
             if fig is None:
                 return "Error: Code must create a 'fig' variable (plotly Figure)."
 
-            filepath = f"output/{safe_title}.html"
-            fig.write_html(filepath)
+            # Capture the figure as JSON so the frontend can render it with
+            # Plotly directly (no file on disk).
+            ctx.deps.artifacts.append(
+                Artifact(kind="figure", title=title, payload=pio.to_json(fig))
+            )
 
             return (
                 f"Figure created: {title}\n"
-                f"Saved to: {filepath}\n"
                 f"Type: {type(fig).__name__}\n"
                 f"Traces: {len(fig.data)}"
             )
@@ -64,12 +62,13 @@ async def visualize(
         elif result_type == "table":
             result = namespace.get("result", df)
 
-            filepath = f"output/{safe_title}.csv"
-            result.to_csv(filepath, index=False)
+            # Capture the table as CSV text for download / preview in the UI.
+            ctx.deps.artifacts.append(
+                Artifact(kind="table", title=title, payload=result.to_csv(index=False))
+            )
 
             return (
                 f"Table created: {title}\n"
-                f"Saved to: {filepath}\n"
                 f"Shape: {result.shape[0]} rows x {result.shape[1]} columns\n"
                 f"Preview:\n{result.head(10).to_string(index=False)}"
             )

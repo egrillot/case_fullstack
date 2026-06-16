@@ -52,9 +52,6 @@ backend: ## Run the FastAPI backend locally (auto-starts db + minio, migrates, t
 frontend: ## Run the Vite dev server locally
 	cd frontend && npm run dev
 
-agent: ## Run the original CLI data-analysis agent
-	cd backend && uv run python ../main.py
-
 migrate: ## Apply Alembic migrations to the dev database
 	cd backend && uv run alembic upgrade head
 
