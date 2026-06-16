@@ -11,6 +11,7 @@ class CsvFileRead(BaseModel):
 
     id: UUID
     filename: str
+    source: str  # "upload" | "generated"
     size_bytes: int
     row_count: int | None
     column_count: int | None

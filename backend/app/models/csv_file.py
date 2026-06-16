@@ -14,6 +14,8 @@ class CsvFile(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     filename: Mapped[str] = mapped_column(String(255))
+    # "upload" (user-provided) | "generated" (produced by an agent run).
+    source: Mapped[str] = mapped_column(String(16), default="upload")
     # Object key in the S3 bucket.
     s3_key: Mapped[str] = mapped_column(String(512), unique=True)
     size_bytes: Mapped[int] = mapped_column(BigInteger, default=0)

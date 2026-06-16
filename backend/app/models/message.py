@@ -40,3 +40,10 @@ class Message(Base):
         secondary=conversation_messages,
         back_populates="messages",
     )
+
+    # Things an agent run produced for this (assistant) message, in order.
+    artifacts: Mapped[list["MessageArtifact"]] = relationship(  # noqa: F821
+        back_populates="message",
+        cascade="all, delete-orphan",
+        order_by="MessageArtifact.position",
+    )

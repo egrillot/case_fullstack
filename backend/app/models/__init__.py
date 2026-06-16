@@ -3,5 +3,12 @@
 from app.models.conversation import Conversation
 from app.models.csv_file import CsvFile
 from app.models.message import Message, conversation_messages
+from app.models.message_artifact import MessageArtifact
 
-__all__ = ["Conversation", "Message", "CsvFile", "conversation_messages"]
+__all__ = [
+    "Conversation",
+    "Message",
+    "CsvFile",
+    "MessageArtifact",
+    "conversation_messages",
+]

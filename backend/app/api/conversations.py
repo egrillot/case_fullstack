@@ -48,7 +48,7 @@ async def get_conversation(conversation_id: UUID, db: AsyncSession = Depends(get
     result = await db.execute(
         select(Conversation)
         .where(Conversation.id == conversation_id)
-        .options(selectinload(Conversation.messages))
+        .options(selectinload(Conversation.messages).selectinload(Message.artifacts))
     )
     conversation = result.scalar_one_or_none()
     if conversation is None:
@@ -76,6 +76,7 @@ async def list_messages(
         select(Message)
         .join(conversation_messages, conversation_messages.c.message_id == Message.id)
         .where(where_conv)
+        .options(selectinload(Message.artifacts))
         .order_by(Message.created_at.desc())
         .limit(limit)
         .offset(offset)

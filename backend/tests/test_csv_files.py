@@ -15,6 +15,7 @@ def test_list_csv_metadata_only(client: TestClient, make_csv_files):
     assert set(item) == {
         "id",
         "filename",
+        "source",
         "size_bytes",
         "row_count",
         "column_count",
