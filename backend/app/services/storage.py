@@ -32,6 +32,15 @@ def ensure_bucket() -> None:
 
 def upload_csv(key: str, body: bytes, content_type: str = "text/csv") -> None:
     """Upload raw bytes to the bucket under the given key."""
+    upload_object(key, body, content_type)
+
+
+def upload_object(key: str, body: bytes, content_type: str = "application/octet-stream") -> None:
+    """Upload raw bytes to the bucket under the given key (any content type).
+
+    Used for both CSV uploads and agent-generated artifacts (figure JSON,
+    generated CSVs).
+    """
     client = get_s3_client()
     client.put_object(
         Bucket=settings.s3_bucket,
@@ -39,6 +48,12 @@ def upload_csv(key: str, body: bytes, content_type: str = "text/csv") -> None:
         Body=body,
         ContentType=content_type,
     )
+
+
+def download_object(key: str) -> bytes:
+    """Fetch the raw bytes stored under the given key."""
+    client = get_s3_client()
+    return client.get_object(Bucket=settings.s3_bucket, Key=key)["Body"].read()
 
 
 def delete_object(key: str) -> None:
