@@ -11,7 +11,6 @@ class CsvFileRead(BaseModel):
 
     id: UUID
     filename: str
-    s3_key: str
     size_bytes: int
     row_count: int | None
     column_count: int | None

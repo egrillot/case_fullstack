@@ -35,7 +35,9 @@ from app.db.base import Base  # noqa: E402
 from app.db.session import get_db  # noqa: E402
 from app.main import app as fastapi_app  # noqa: E402
 from app.models.conversation import Conversation  # noqa: E402
+from app.models.csv_file import CsvFile  # noqa: E402
 from app.models.message import Message  # noqa: E402
+from app.services import storage  # noqa: E402
 
 TEST_DATABASE_URL = os.environ["DATABASE_URL"]
 
@@ -74,6 +76,21 @@ def client():
     with TestClient(fastapi_app) as c:
         yield c
     fastapi_app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def mock_storage(monkeypatch):
+    store: dict[str, bytes] = {}
+
+    def _upload(key: str, body: bytes, content_type: str = "text/csv") -> None:
+        store[key] = body
+
+    def _delete(key: str) -> None:
+        store.pop(key, None)
+
+    monkeypatch.setattr(storage, "upload_csv", _upload)
+    monkeypatch.setattr(storage, "delete_object", _delete)
+    return store
 
 
 @pytest.fixture
@@ -134,6 +151,35 @@ def make_messages(db_exec):
                 for i in range(n)
             ]
             conversation.messages.extend(rows)
+            await session.commit()
+            for row in rows:
+                await session.refresh(row)
+            session.expunge_all()
+            return rows
+
+        return db_exec(_insert)
+
+    return _make
+
+
+@pytest.fixture
+def make_csv_files(db_exec):
+    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+    def _make(n: int) -> list[CsvFile]:
+        async def _insert(session: AsyncSession) -> list[CsvFile]:
+            rows = [
+                CsvFile(
+                    filename=f"file_{i}.csv",
+                    s3_key=f"{i}/file_{i}.csv",
+                    size_bytes=1000 + i,
+                    row_count=i,
+                    column_count=3,
+                    uploaded_at=base + timedelta(minutes=i),
+                )
+                for i in range(n)
+            ]
+            session.add_all(rows)
             await session.commit()
             for row in rows:
                 await session.refresh(row)
