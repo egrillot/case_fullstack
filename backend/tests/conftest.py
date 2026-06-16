@@ -17,6 +17,7 @@ from typing import Callable, TypeVar
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.orm import selectinload
 from sqlalchemy.pool import NullPool
 
 # Point the app at the ephemeral test services BEFORE importing app modules.
@@ -34,6 +35,7 @@ from app.db.base import Base  # noqa: E402
 from app.db.session import get_db  # noqa: E402
 from app.main import app as fastapi_app  # noqa: E402
 from app.models.conversation import Conversation  # noqa: E402
+from app.models.message import Message  # noqa: E402
 
 TEST_DATABASE_URL = os.environ["DATABASE_URL"]
 
@@ -105,6 +107,36 @@ def make_conversations(db_exec):
             for row in rows:
                 await session.refresh(row)
             # Detach so callers can read attributes after the session closes.
+            session.expunge_all()
+            return rows
+
+        return db_exec(_insert)
+
+    return _make
+
+
+@pytest.fixture
+def make_messages(db_exec):
+    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+    def _make(conversation_id, n: int) -> list[Message]:
+        async def _insert(session: AsyncSession) -> list[Message]:
+            conversation = await session.get(
+                Conversation, conversation_id, options=[selectinload(Conversation.messages)]
+            )
+            assert conversation
+            rows = [
+                Message(
+                    role="user" if i % 2 == 0 else "assistant",
+                    content=f"Message {i}",
+                    created_at=base + timedelta(minutes=i),
+                )
+                for i in range(n)
+            ]
+            conversation.messages.extend(rows)
+            await session.commit()
+            for row in rows:
+                await session.refresh(row)
             session.expunge_all()
             return rows
 

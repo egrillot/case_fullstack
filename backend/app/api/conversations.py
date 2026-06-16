@@ -9,7 +9,8 @@ from sqlalchemy.orm import selectinload
 
 from app.db.session import get_db
 from app.models.conversation import Conversation
-from app.schemas.conversation import ConversationDetail, ConversationRead
+from app.models.message import Message, conversation_messages
+from app.schemas.conversation import ConversationDetail, ConversationRead, MessageRead
 from app.schemas.pagination import Page
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
@@ -53,6 +54,38 @@ async def get_conversation(conversation_id: UUID, db: AsyncSession = Depends(get
     if conversation is None:
         raise HTTPException(status_code=404, detail="Conversation not found.")
     return conversation
+
+
+@router.get("/{conversation_id}/messages", response_model=Page[MessageRead])
+async def list_messages(
+    conversation_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    limit: int = Query(10, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+):
+    if await db.get(Conversation, conversation_id) is None:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+
+    where_conv = conversation_messages.c.conversation_id == conversation_id
+    total = await db.scalar(
+        select(func.count())
+        .select_from(conversation_messages)
+        .where(where_conv)
+    )
+    result = await db.execute(
+        select(Message)
+        .join(conversation_messages, conversation_messages.c.message_id == Message.id)
+        .where(where_conv)
+        .order_by(Message.created_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return Page(
+        items=list(result.scalars().all()),
+        total=total or 0,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.delete("/{conversation_id}", status_code=204)
