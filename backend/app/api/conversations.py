@@ -2,25 +2,35 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db.session import get_db
 from app.models.conversation import Conversation
 from app.schemas.conversation import ConversationDetail, ConversationRead
+from app.schemas.pagination import Page
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
 
 
-@router.get("", response_model=list[ConversationRead])
-async def list_conversations(db: AsyncSession = Depends(get_db)):
-    """List conversations for the sidebar history (most recent first)."""
+@router.get("", response_model=Page[ConversationRead])
+async def list_conversations(
+    db: AsyncSession = Depends(get_db),
+    limit: int = Query(25, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+):
+    total = await db.scalar(select(func.count()).select_from(Conversation))
     result = await db.execute(
-        select(Conversation).order_by(Conversation.updated_at.desc())
+        select(Conversation).order_by(Conversation.updated_at.desc()).limit(limit).offset(offset)
     )
-    return result.scalars().all()
+    return Page(
+        items=list(result.scalars().all()),
+        total=total or 0,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.post("", response_model=ConversationRead, status_code=201)

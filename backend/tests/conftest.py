@@ -1,15 +1,21 @@
-"""Pytest fixtures: a test DB (from docker-compose.test.yml) + an async client.
+"""Pytest fixtures: a test DB (from docker-compose.test.yml) + a sync test client.
 
 The test Postgres/MinIO are expected to be up (the Makefile starts them).
 Connection details are overridable via env vars so this also works in CI.
+
+Tests are plain (non-async) and drive the app through FastAPI's TestClient, so
+`client.get(...)` / `client.post(...)` are instantaneous, blocking calls. The
+app itself still runs on its async stack; the TestClient owns the event loop.
 """
 
+import asyncio
 import os
-from collections.abc import AsyncGenerator
+from collections.abc import Awaitable
+from datetime import datetime, timedelta, timezone
+from typing import Callable, TypeVar
 
 import pytest
-import pytest_asyncio
-from httpx import ASGITransport, AsyncClient
+from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -27,6 +33,7 @@ import app.models  # noqa: E402,F401  (register metadata)
 from app.db.base import Base  # noqa: E402
 from app.db.session import get_db  # noqa: E402
 from app.main import app as fastapi_app  # noqa: E402
+from app.models.conversation import Conversation  # noqa: E402
 
 TEST_DATABASE_URL = os.environ["DATABASE_URL"]
 
@@ -79,3 +86,28 @@ def db_exec() -> Callable[[Callable[[AsyncSession], Awaitable[T]]], T]:
     return _exec
 
 
+@pytest.fixture
+def make_conversations(db_exec):
+    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+    def _make(n: int) -> list[Conversation]:
+        async def _insert(session: AsyncSession) -> list[Conversation]:
+            rows = [
+                Conversation(
+                    title=f"Conversation {i}",
+                    created_at=base + timedelta(minutes=i),
+                    updated_at=base + timedelta(minutes=i),
+                )
+                for i in range(n)
+            ]
+            session.add_all(rows)
+            await session.commit()
+            for row in rows:
+                await session.refresh(row)
+            # Detach so callers can read attributes after the session closes.
+            session.expunge_all()
+            return rows
+
+        return db_exec(_insert)
+
+    return _make
