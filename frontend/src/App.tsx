@@ -126,16 +126,11 @@ export default function App() {
         onClick={() => setLeftOpen(true)}
       />
 
-      {/* Left drawer — only mounted once there is history to show (by design
-          the user always starts from a fresh chat, so an empty history has no
-          sidebar at all). Animated width only: we deliberately avoid animating
-          opacity/transform here, which would force the subtree to composite as
-          a group and make the child's backdrop-filter sample the group instead
-          of the page, killing the glass effect mid-transition. */}
+      {/* Left drawer */}
       {hasConversations && (
         <div
-          className={`h-full shrink-0 overflow-hidden transition-[width] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            leftOpen ? "w-72" : "w-0"
+          className={`w-72 h-full shrink-0 overflow-hidden transition-[margin,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            leftOpen ? "translate-x-0 mr-0" : "-translate-x-80 -mr-72"
           }`}
         >
           <Sidebar
@@ -160,8 +155,7 @@ export default function App() {
         onLoadMore={loadMoreMessages}
       />
 
-      {/* Right drawer — animated width only (see left drawer note on why we
-          don't animate opacity/transform here). */}
+      {/* Right drawer */}
       <div
         className={`h-full shrink-0 overflow-hidden transition-[width] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           rightOpen ? "w-80" : "w-0"
