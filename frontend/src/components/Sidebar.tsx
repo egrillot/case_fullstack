@@ -1,6 +1,7 @@
 import type { Conversation } from "../types";
-import { formatDate } from "../lib/mock";
+import { formatDate } from "../lib/format";
 import { PanelLeftIcon, PlusIcon } from "./icons";
+import LoadMoreButton from "./LoadMoreButton";
 
 interface SidebarProps {
   conversations: Conversation[];
@@ -8,6 +9,9 @@ interface SidebarProps {
   onSelect: (id: string) => void;
   onNewChat: () => void;
   onClose: () => void;
+  hasMore: boolean;
+  loadingMore: boolean;
+  onLoadMore: () => void;
 }
 
 /** Side drawer with conversation history — OpenAI-style layout, Apple glass. */
@@ -17,6 +21,9 @@ export default function Sidebar({
   onSelect,
   onNewChat,
   onClose,
+  hasMore,
+  loadingMore,
+  onLoadMore,
 }: SidebarProps) {
   return (
     <aside className="liquid-glass flex h-full w-72 flex-col rounded-3xl">
@@ -58,6 +65,12 @@ export default function Sidebar({
             <div className="text-xs text-white/45">{formatDate(c.updated_at)}</div>
           </button>
         ))}
+
+        {hasMore && (
+          <div className="px-1 pt-1">
+            <LoadMoreButton onClick={onLoadMore} loading={loadingMore} />
+          </div>
+        )}
       </nav>
     </aside>
   );

@@ -1,16 +1,36 @@
 import { useRef } from "react";
 import type { CsvFile } from "../types";
-import { formatBytes, formatDate } from "../lib/mock";
+import { formatBytes, formatDate } from "../lib/format";
 import { PanelRightIcon, UploadIcon } from "./icons";
+import LoadMoreButton from "./LoadMoreButton";
+import UploadProgress from "./UploadProgress";
 
 interface CsvManagerProps {
   files: CsvFile[];
-  onUpload: (file: File) => void;
+  onUpload: (files: File[]) => void;
   onClose: () => void;
+  uploading: boolean;
+  progress: number | null;
+  uploadError: string | null;
+  uploadingName: string | null;
+  hasMore: boolean;
+  loadingMore: boolean;
+  onLoadMore: () => void;
 }
 
 /** Slide-over panel: upload a CSV and browse all uploaded files (S3). */
-export default function CsvManager({ files, onUpload, onClose }: CsvManagerProps) {
+export default function CsvManager({
+  files,
+  onUpload,
+  onClose,
+  uploading,
+  progress,
+  uploadError,
+  uploadingName,
+  hasMore,
+  loadingMore,
+  onLoadMore,
+}: CsvManagerProps) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   return (
@@ -35,23 +55,35 @@ export default function CsvManager({ files, onUpload, onClose }: CsvManagerProps
       <div className="relative z-10 px-3">
         <button
           onClick={() => inputRef.current?.click()}
-          className="flex w-full flex-col items-center gap-1.5 rounded-2xl border border-dashed border-white/25 bg-white/5 px-4 py-6 text-center transition hover:border-white/40 hover:bg-white/10"
+          disabled={uploading}
+          className="flex w-full flex-col items-center gap-1.5 rounded-2xl border border-dashed border-white/25 bg-white/5 px-4 py-6 text-center transition hover:border-white/40 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60"
         >
           <UploadIcon className="text-white/70" />
           <span className="text-sm font-medium text-white/80">Upload CSV</span>
-          <span className="text-xs text-white/45">Stored on S3</span>
+          <span className="text-xs text-white/45">One or more · stored on S3</span>
         </button>
         <input
           ref={inputRef}
           type="file"
           accept=".csv"
+          multiple
           className="hidden"
           onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) onUpload(f);
+            const files = Array.from(e.target.files ?? []);
+            if (files.length) onUpload(files);
             e.target.value = "";
           }}
         />
+
+        {(uploading || uploadError) && (
+          <div className="mt-3">
+            <UploadProgress
+              progress={progress}
+              error={uploadError}
+              filename={uploadingName}
+            />
+          </div>
+        )}
       </div>
 
       {/* File list */}
@@ -80,6 +112,10 @@ export default function CsvManager({ files, onUpload, onClose }: CsvManagerProps
             </div>
           </div>
         ))}
+
+        {hasMore && (
+          <LoadMoreButton onClick={onLoadMore} loading={loadingMore} />
+        )}
       </div>
     </div>
   );

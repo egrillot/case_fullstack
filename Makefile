@@ -36,7 +36,17 @@ logs: ## Tail logs of the running stack
 # ---------------------------------------------------------------------------
 # Run — individual components (local, no full compose)
 # ---------------------------------------------------------------------------
-backend: ## Run the FastAPI backend locally (needs db + minio; e.g. `make up` for infra)
+backend: ## Run the FastAPI backend locally (auto-starts db + minio, migrates, then uvicorn)
+	$(COMPOSE) up -d --wait db
+	@# Start a local MinIO unless a real/external S3 is configured. A custom
+	@# S3_ENDPOINT_URL that isn't localhost/minio means a remote S3 — skip it.
+	@endpoint="$${S3_ENDPOINT_URL:-$$(grep -E '^S3_ENDPOINT_URL=' backend/.env 2>/dev/null | cut -d= -f2-)}"; \
+	case "$$endpoint" in \
+		""|*localhost*|*127.0.0.1*|*minio*) \
+			echo "→ starting local MinIO"; $(COMPOSE) up -d --wait minio ;; \
+		*) echo "→ external S3 configured ($$endpoint) — skipping MinIO" ;; \
+	esac
+	cd backend && uv run alembic upgrade head
 	cd backend && uv run uvicorn app.main:app --reload --port 8000
 
 frontend: ## Run the Vite dev server locally

@@ -17,9 +17,15 @@ export interface Message {
 export interface CsvFile {
   id: string;
   filename: string;
-  s3_key: string;
   size_bytes: number;
   row_count: number | null;
   column_count: number | null;
   uploaded_at: string;
+}
+
+export interface Page<T> {
+  items: T[];
+  total: number;
+  limit: number;
+  offset: number;
 }
