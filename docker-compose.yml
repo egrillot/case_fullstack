@@ -54,7 +54,6 @@ services:
         condition: service_started
     volumes:
       - ./backend:/app
-      - ./agent:/app/agent # agent folder reused later, kept mounted
 
   frontend:
     build: ./frontend
