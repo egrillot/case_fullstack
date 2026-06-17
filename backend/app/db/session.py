@@ -22,3 +22,13 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
     """FastAPI dependency yielding an async DB session."""
     async with AsyncSessionLocal() as session:
         yield session
+
+
+def new_session() -> AsyncSession:
+    """Open a standalone session outside the request/response cycle.
+
+    Used by the streaming chat endpoint, whose generator runs after the route
+    has returned (so the Depends()-injected session is already closed). Tests
+    override this to bind to their NullPool engine.
+    """
+    return AsyncSessionLocal()

@@ -156,8 +156,9 @@ async def stream_run(
                             args = call.args_as_dict() if hasattr(call, "args_as_dict") else {}
                             yield tool_call(call.tool_name, args)
                         elif isinstance(event, FunctionToolResultEvent):
-                            content = getattr(event.result, "content", "")
-                            tool_name = getattr(event.result, "tool_name", "") or ""
+                            result_part = event.part
+                            content = getattr(result_part, "content", "")
+                            tool_name = getattr(result_part, "tool_name", "") or ""
                             yield tool_result(tool_name, str(content))
                             # A tool may have produced an artifact (visualize).
                             for ev in drain_artifacts():

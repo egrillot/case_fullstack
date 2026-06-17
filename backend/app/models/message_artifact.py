@@ -48,3 +48,5 @@ class MessageArtifact(Base):
     )
 
     message: Mapped["Message"] = relationship(back_populates="artifacts")  # noqa: F821
+    # The CsvFile created for a generated `table` artifact (if any).
+    csv_file: Mapped["CsvFile | None"] = relationship()  # noqa: F821

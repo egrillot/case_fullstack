@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
 from uuid import UUID, uuid4
 
 import pandas as pd
@@ -30,7 +31,6 @@ from app.models.message import Message
 from app.models.message_artifact import MessageArtifact
 from app.services import storage
 from app.services.agent import AgentContext, create_agent
-from app.services.agent.context import Artifact
 from app.services.agent import events as agent_events
 from app.services.agent.datasets import describe, load_datasets
 from app.services.agent.events import Event
@@ -79,9 +79,9 @@ async def _load_dataset_context() -> AgentContext:
     """Fetch every uploaded CSV from the DB + S3 and build the agent context."""
     # A fresh short-lived session: dataset loading is read-only and independent
     # of the request/stream session lifecycle.
-    from app.db.session import AsyncSessionLocal
+    from app.db.session import new_session
 
-    async with AsyncSessionLocal() as session:
+    async with new_session() as session:
         rows = (
             await session.execute(select(CsvFile.filename, CsvFile.s3_key))
         ).all()
@@ -117,33 +117,48 @@ async def _recent_messages(session: AsyncSession, conversation_id: UUID) -> list
     return list(reversed(result.scalars().all()))
 
 
+@dataclass
+class _ArtifactSpec:
+    """An artifact to persist, collected from the event stream in order.
+
+    `payload` holds heavy content (figure JSON / generated CSV) for figure/table
+    kinds; `content` holds light inline text (sql / thinking / query_result).
+    """
+
+    kind: str
+    title: str = ""
+    content: str | None = None
+    payload: str | None = None
+
+
 async def _persist_assistant(
     session: AsyncSession,
     conversation: Conversation,
     text: str,
-    artifacts: list[Artifact],
+    specs: list[_ArtifactSpec],
 ) -> Message:
     """Persist the assistant message + its artifacts (S3 + CsvFile as needed)."""
     assistant = Message(role="assistant", content=text)
     conversation.messages.append(assistant)
     await session.flush()  # assign assistant.id
 
-    for position, art in enumerate(artifacts):
+    for position, spec in enumerate(specs):
         ma = MessageArtifact(
             message_id=assistant.id,
-            kind=art.kind,
+            kind=spec.kind,
             position=position,
-            meta={"title": art.title},
+            content=spec.content,
+            meta={"title": spec.title} if spec.title else None,
         )
-        if art.kind == "figure":
+        if spec.kind == "figure" and spec.payload is not None:
             # Heavy payload (Plotly JSON) → S3.
             key = f"artifacts/{assistant.id}/{uuid4()}.json"
-            storage.upload_object(key, art.payload.encode(), "application/json")
+            storage.upload_object(key, spec.payload.encode(), "application/json")
             ma.s3_key = key
-        elif art.kind == "table":
+        elif spec.kind == "table" and spec.payload is not None:
             # Generated CSV → S3 + a CsvFile row (source=generated), reusable.
-            body = art.payload.encode()
-            filename = f"{art.title or 'table'}.csv"
+            body = spec.payload.encode()
+            filename = f"{spec.title or 'table'}.csv"
             key = f"artifacts/{assistant.id}/{uuid4()}.csv"
             storage.upload_object(key, body, "text/csv")
             ma.s3_key = key
@@ -152,6 +167,7 @@ async def _persist_assistant(
                 rows, cols = int(df.shape[0]), int(df.shape[1])
             except Exception:
                 rows = cols = None
+            ma.meta = {"title": spec.title, "shape": f"{rows}×{cols}" if rows is not None else None}
             csv_file = CsvFile(
                 filename=filename,
                 source="generated",
@@ -202,14 +218,38 @@ async def run_chat(
     history = _build_history([m for m in recent if m.id != user_msg.id])
     agent = create_agent(ctx.dataset_info)
 
-    # 3. Stream the run, accumulating the final answer text.
+    # 3. Stream the run, accumulating the final answer text AND the ordered
+    #    timeline of artifacts to persist (reasoning, SQL, query results,
+    #    figures, tables) so a reloaded conversation shows the same steps.
     final_text_parts: list[str] = []
+    specs: list[_ArtifactSpec] = []
+    artifact_cursor = 0  # next unconsumed entry in ctx.artifacts (figures/tables)
+
     async for event in stream_run(agent, user_message, ctx, message_history=history or None):
-        if event["type"] == "text":
+        etype = event["type"]
+        if etype == "reasoning":
+            # Coalesce consecutive reasoning deltas into one thinking artifact.
+            if specs and specs[-1].kind == "thinking":
+                specs[-1].content = (specs[-1].content or "") + event.get("delta", "")
+            else:
+                specs.append(_ArtifactSpec(kind="thinking", content=event.get("delta", "")))
+        elif etype == "tool_call":
+            if event.get("tool") == "query_data":
+                specs.append(_ArtifactSpec(kind="sql", content=str(event["args"].get("sql", ""))))
+        elif etype == "tool_result":
+            if event.get("tool") == "query_data" and event.get("summary"):
+                specs.append(_ArtifactSpec(kind="query_result", content=event["summary"]))
+        elif etype == "artifact":
+            # Pull the real payload from ctx.artifacts (events omit CSV bytes).
+            if artifact_cursor < len(ctx.artifacts):
+                art = ctx.artifacts[artifact_cursor]
+                artifact_cursor += 1
+                specs.append(
+                    _ArtifactSpec(kind=art.kind, title=art.title, payload=art.payload)
+                )
+        elif etype == "text":
             final_text_parts.append(event.get("delta", ""))
         yield event
 
-    # 4. Persist the assistant message + artifacts.
-    await _persist_assistant(
-        session, conversation, "".join(final_text_parts), ctx.artifacts
-    )
+    # 4. Persist the assistant message + its full artifact timeline.
+    await _persist_assistant(session, conversation, "".join(final_text_parts), specs)

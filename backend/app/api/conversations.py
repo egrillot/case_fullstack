@@ -10,7 +10,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.db.session import AsyncSessionLocal, get_db
+from app.db import session as db_session
+from app.db.session import get_db
 from app.models.conversation import Conversation
 from app.models.message import Message, conversation_messages
 from app.schemas.conversation import ConversationDetail, ConversationRead, MessageRead
@@ -117,14 +118,14 @@ async def send_message(conversation_id: UUID, body: SendMessageBody):
 
     # Verify the conversation exists before committing to a streaming response,
     # using a short-lived session (the stream owns its own session below).
-    async with AsyncSessionLocal() as session:
+    async with db_session.new_session() as session:
         if await session.get(Conversation, conversation_id) is None:
             raise HTTPException(status_code=404, detail="Conversation not found.")
 
     async def event_stream() -> AsyncIterator[str]:
         # A dedicated session for the whole stream: the request-scoped session
         # from Depends() is already closed by the time this body runs.
-        async with AsyncSessionLocal() as session:
+        async with db_session.new_session() as session:
             conversation = await session.get(
                 Conversation,
                 conversation_id,
