@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     # --- Agent / chat ---
     # How many of the most recent messages are sent to the agent as context.
     chat_history_window: int = 10
+    # LLM model id (pydantic-ai form, e.g. "anthropic:claude-haiku-4-5-...").
+    model: str = "anthropic:claude-haiku-4-5-20251001"
+    # Anthropic API key. Read from .env / environment; injected into the agent's
+    # provider explicitly (rather than relying on a global os.environ).
+    anthropic_api_key: str | None = None
 
 
 @lru_cache

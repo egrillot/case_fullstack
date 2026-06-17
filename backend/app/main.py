@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import conversations, csv_files
+from app.api import artifacts, conversations, csv_files
 from app.core.config import get_settings
 from app.services import storage
 
@@ -34,6 +34,7 @@ app.add_middleware(
 
 app.include_router(csv_files.router, prefix="/api")
 app.include_router(conversations.router, prefix="/api")
+app.include_router(artifacts.router, prefix="/api")
 
 
 @app.get("/api/health")

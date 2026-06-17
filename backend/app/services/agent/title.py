@@ -5,9 +5,9 @@ brand-new conversation gets a meaningful sidebar label instead of the default
 "New conversation". Lives in the agent package as it's a prompt/model concern.
 """
 
-import os
-
 from pydantic_ai import Agent
+
+from app.services.agent.model import get_model
 
 _TITLE_SYSTEM_PROMPT = (
     "You write very short, descriptive titles for a data-analysis chat. "
@@ -22,8 +22,7 @@ MAX_TITLE_LEN = 80
 
 async def generate_title(first_message: str) -> str:
     """Return a concise title for a conversation, or a sensible fallback."""
-    model = os.getenv("MODEL", "anthropic:claude-haiku-4-5-20251001")
-    agent: Agent[None] = Agent(model=model, system_prompt=_TITLE_SYSTEM_PROMPT)
+    agent: Agent[None] = Agent(model=get_model(), system_prompt=_TITLE_SYSTEM_PROMPT)
     try:
         result = await agent.run(first_message)
         title = (result.output or "").strip().strip('"').strip()
