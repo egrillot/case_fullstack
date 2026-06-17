@@ -6,6 +6,7 @@ import NoDatasetsModal from "./components/NoDatasetsModal";
 import Sidebar from "./components/Sidebar";
 import { PanelLeftIcon, PanelRightIcon } from "./components/icons";
 import { createConversation } from "./services/api";
+import { useChatStream } from "./services/useChatStream";
 import { useConversations } from "./services/useConversations";
 import { useCsvFiles } from "./services/useCsvFiles";
 import { useMessages } from "./services/useMessages";
@@ -37,6 +38,7 @@ export default function App() {
   const {
     conversations,
     prepend: prependConversation,
+    rename: renameConversation,
     hasMore: hasMoreConversations,
     loadingMore: loadingMoreConversations,
     loadMore: loadMoreConversations,
@@ -56,7 +58,18 @@ export default function App() {
     loadingMore: loadingMoreMessages,
     loadMore: loadMoreMessages,
     append: appendMessage,
+    reconcile: reconcileMessages,
   } = useMessages(activeConversation, newConversationId);
+
+  const { reply, running, send: streamSend } = useChatStream({
+    onTitle: (id, title) => renameConversation(id, title),
+    onDone: (id) => {
+      // Replace optimistic messages + the live bubble with the persisted ones
+      // (which carry artifacts). Pass the id explicitly: for a brand-new
+      // conversation the hook's captured id may still be stale.
+      void reconcileMessages(id);
+    },
+  });
 
   const upload = useUpload((file) => {
     prependFile(file);
@@ -88,8 +101,11 @@ export default function App() {
   };
 
   const handleSend = async (text: string) => {
+    if (running) return; // one run at a time
+
     // Starting from a fresh chat? Create the conversation on the first message.
-    if (activeConversation === null) {
+    let conversationId = activeConversation;
+    if (conversationId === null) {
       const conversation = await createConversation();
       prependConversation(conversation);
       // Mark it new so useMessages won't fetch over the optimistic message.
@@ -97,6 +113,7 @@ export default function App() {
       setActiveConversation(conversation.id);
       setLeftOpen(true);
       window.history.pushState(null, "", `/c/${encodeURIComponent(conversation.id)}`);
+      conversationId = conversation.id;
     }
 
     appendMessage({
@@ -105,6 +122,9 @@ export default function App() {
       content: text,
       created_at: new Date().toISOString(),
     });
+
+    // Stream the agent's reply (renders as a live assistant bubble).
+    void streamSend(conversationId, text);
   };
 
   const handleNewChat = () => {
@@ -153,6 +173,8 @@ export default function App() {
         hasMore={hasMoreMessages}
         loadingMore={loadingMoreMessages}
         onLoadMore={loadMoreMessages}
+        reply={reply}
+        running={running}
       />
 
       {/* Right drawer */}

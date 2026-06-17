@@ -1,5 +1,8 @@
 import { useLayoutEffect, useRef } from "react";
 import type { Message } from "../types";
+import type { StreamingReply } from "../services/useChatStream";
+import { replyFromArtifacts } from "../services/useChatStream";
+import AssistantMessage from "./AssistantMessage";
 import ChatComposer from "./ChatComposer";
 import LoadMoreButton from "./LoadMoreButton";
 
@@ -10,6 +13,10 @@ interface ChatPanelProps {
   hasMore?: boolean;
   loadingMore?: boolean;
   onLoadMore?: () => void;
+  /** The assistant reply currently streaming (rendered as a live bubble). */
+  reply?: StreamingReply;
+  /** True while a run is in progress — locks the composer. */
+  running?: boolean;
 }
 
 /** Central chat column. Empty state = a floating centered box (OpenAI-style). */
@@ -20,6 +27,8 @@ export default function ChatPanel({
   hasMore = false,
   loadingMore = false,
   onLoadMore,
+  reply,
+  running = false,
 }: ChatPanelProps) {
   // Empty only matters once we're done loading — avoids flashing the empty
   // state while a selected conversation's messages are still in flight.
@@ -59,7 +68,8 @@ export default function ChatPanel({
     prependAnchorRef.current = null;
     lastIdRef.current = lastId;
     prevCountRef.current = messages.length;
-  }, [messages]);
+    // Also re-run as the streamed reply grows so the live bubble stays visible.
+  }, [messages, reply]);
 
   const handleLoadMore = () => {
     // Capture the height now so the layout effect can restore the position
@@ -101,27 +111,40 @@ export default function ChatPanel({
               />
             </div>
           )}
-          {messages.map((m) => (
-            <div
-              key={m.id}
-              className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
-            >
-              <div
-                className={`max-w-[80%] rounded-3xl px-4 py-3 text-sm ${
-                  m.role === "user"
-                    ? "bg-white/90 text-black shadow-lg shadow-black/20"
-                    : "liquid-glass text-white/90"
-                }`}
-              >
-                <span className="relative z-10">{m.content}</span>
+          {messages.map((m) =>
+            m.role === "user" ? (
+              <div key={m.id} className="flex justify-end">
+                <div className="max-w-[80%] rounded-3xl bg-white/90 px-4 py-3 text-sm text-black shadow-lg shadow-black/20">
+                  <span className="relative z-10 whitespace-pre-wrap">{m.content}</span>
+                </div>
               </div>
-            </div>
-          ))}
+            ) : (
+              <AssistantMessage key={m.id} reply={replyFromArtifacts(m)} />
+            ),
+          )}
+
+          {/* The reply being streamed right now, below the persisted history.
+              Shown while running, and also once stopped if it still holds
+              content not yet absorbed into `messages` (e.g. an error). */}
+          {reply && (running || hasLiveContent(reply)) && (
+            <AssistantMessage reply={reply} streaming={running} />
+          )}
         </div>
       </div>
       <div className="px-6 pb-6">
-        <ChatComposer onSend={onSend} />
+        <ChatComposer onSend={onSend} disabled={running} />
       </div>
     </main>
+  );
+}
+
+/** Whether a streaming reply has anything worth rendering as a live bubble. */
+function hasLiveContent(reply: StreamingReply): boolean {
+  return (
+    reply.steps.length > 0 ||
+    reply.figures.length > 0 ||
+    reply.tables.length > 0 ||
+    reply.text.length > 0 ||
+    Boolean(reply.error)
   );
 }

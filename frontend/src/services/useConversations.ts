@@ -46,6 +46,13 @@ export function useConversations() {
     setTotal((t) => t + 1);
   }, []);
 
+  /** Update a conversation's title in place (e.g. agent auto-title). */
+  const rename = useCallback((id: string, title: string) => {
+    setConversations((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, title } : c)),
+    );
+  }, []);
+
   const hasMore = conversations.length < total;
 
   return {
@@ -57,5 +64,6 @@ export function useConversations() {
     refresh,
     loadMore,
     prepend,
+    rename,
   };
 }
