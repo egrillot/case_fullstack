@@ -31,9 +31,11 @@ from app.models.message_artifact import MessageArtifact
 from app.services import storage
 from app.services.agent import AgentContext, create_agent
 from app.services.agent.context import Artifact
+from app.services.agent import events as agent_events
 from app.services.agent.datasets import describe, load_datasets
 from app.services.agent.events import Event
 from app.services.agent.runner import stream_run
+from app.services.agent.title import generate_title
 
 settings = get_settings()
 
@@ -178,10 +180,20 @@ async def run_chat(
     message is persisted before streaming so a dropped connection still records
     the question.
     """
+    # A brand-new conversation (no prior messages) gets an auto-generated title.
+    is_new = len(conversation.messages) == 0
+
     # 1. Persist the user message.
     user_msg = Message(role="user", content=user_message)
     conversation.messages.append(user_msg)
     await session.commit()
+
+    # 1b. For a new conversation, generate + persist a title and announce it.
+    if is_new:
+        new_title = await generate_title(user_message)
+        conversation.title = new_title
+        await session.commit()
+        yield agent_events.title(new_title)
 
     # 2. Build context: datasets + recent history (excludes the message we just
     #    added — it becomes the prompt).
