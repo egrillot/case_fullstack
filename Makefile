@@ -7,7 +7,7 @@ COMPOSE        := docker compose
 COMPOSE_TEST   := docker compose -f docker-compose.test.yml
 TEST_DB_URL    := postgresql+asyncpg://postgres:postgres@localhost:5433/app_test
 
-.PHONY: help install up down logs backend frontend agent migrate \
+.PHONY: help install up down logs backend frontend migrate seed db-reset \
         test test-backend test-frontend test-up test-down
 
 help: ## Show this help
@@ -53,6 +53,13 @@ frontend: ## Run the Vite dev server locally
 	cd frontend && npm run dev
 
 migrate: ## Apply Alembic migrations to the dev database
+	cd backend && uv run alembic upgrade head
+
+seed: ## Seed the dev DB with demo conversations + artifacts (figures/CSVs on S3) + plain threads. Needs MinIO up. Use ARGS=--reset to wipe first.
+	cd backend && uv run python -m scripts.seed $(ARGS)
+
+db-reset: ## Wipe the dev DB clean (drop all tables, re-run migrations)
+	cd backend && uv run alembic downgrade base
 	cd backend && uv run alembic upgrade head
 
 # ---------------------------------------------------------------------------

@@ -64,7 +64,7 @@ def _schema():
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
     # Route DB access through the NullPool test engine so connections aren't
     # cached across the TestClient's per-request event loops (which would trip
     # asyncpg's "another operation is in progress").
@@ -73,6 +73,11 @@ def client():
             yield session
 
     fastapi_app.dependency_overrides[get_db] = _override_get_db
+    # The streaming chat endpoint opens its own sessions outside Depends() via
+    # db_session.new_session(); point that at the NullPool test factory too.
+    import app.db.session as db_session
+
+    monkeypatch.setattr(db_session, "new_session", lambda: _session_factory())
     with TestClient(fastapi_app) as c:
         yield c
     fastapi_app.dependency_overrides.clear()
@@ -85,10 +90,17 @@ def mock_storage(monkeypatch):
     def _upload(key: str, body: bytes, content_type: str = "text/csv") -> None:
         store[key] = body
 
+    def _download(key: str) -> bytes:
+        if key not in store:
+            raise KeyError(key)
+        return store[key]
+
     def _delete(key: str) -> None:
         store.pop(key, None)
 
     monkeypatch.setattr(storage, "upload_csv", _upload)
+    monkeypatch.setattr(storage, "upload_object", _upload)
+    monkeypatch.setattr(storage, "download_object", _download)
     monkeypatch.setattr(storage, "delete_object", _delete)
     return store
 
